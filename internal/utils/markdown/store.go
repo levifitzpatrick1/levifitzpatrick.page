@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"io/fs"
 	"log"
 	"sync"
 	"time"
@@ -9,29 +10,29 @@ import (
 )
 
 type PostStore struct {
-	dir      string
+	fsys     fs.FS
 	logger   *log.Logger
 	mu       sync.Mutex
 	posts    []utils.Post
 	lastLoad time.Time
 }
 
-func NewPostStore(dir string, logger *log.Logger) *PostStore {
+func NewPostStore(fsys fs.FS, logger *log.Logger) *PostStore {
 	return &PostStore{
-		dir:    dir,
+		fsys:   fsys,
 		logger: logger,
 	}
 }
 
 // GetPosts returns all published posts (CreateDate <= time.Now())
-// It reloads files from disk if the cache is older than 5 minutes.
+// It reloads files if the cache is older than 5 minutes.
 func (s *PostStore) GetPosts() ([]utils.Post, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Reload from disk if cache is expired (5 minutes)
+	// Reload if cache is expired (5 minutes)
 	if s.posts == nil || time.Since(s.lastLoad) > 5*time.Minute {
-		posts, err := LoadPosts(s.dir, s.logger)
+		posts, err := LoadPosts(s.fsys, s.logger)
 		if err != nil {
 			return nil, err
 		}

@@ -4,9 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"log"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -14,15 +13,15 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func LoadPosts(dir string, logger *log.Logger) ([]utils.Post, error) {
+func LoadPosts(fsys fs.FS, logger *log.Logger) ([]utils.Post, error) {
 	var posts []utils.Post
 
-	err := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
+	err := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if !info.IsDir() && strings.HasSuffix(info.Name(), ".md") {
-			content, err := os.ReadFile(path)
+		if !d.IsDir() && strings.HasSuffix(d.Name(), ".md") {
+			content, err := fs.ReadFile(fsys, path)
 			if err != nil {
 				return fmt.Errorf("Failed to read md format in %s: %w", path, err)
 			}

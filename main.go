@@ -1,6 +1,8 @@
 package main
 
 import (
+	"embed"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -9,6 +11,12 @@ import (
 	handlers "github.com/levifitzpatrick1/levifitzpatrick.page/internal/handlers/pages"
 	"github.com/levifitzpatrick1/levifitzpatrick.page/internal/utils/markdown"
 )
+
+//go:embed BlogMarkdowns
+var embeddedBlogFS embed.FS
+
+//go:embed web/static
+var embeddedStaticFS embed.FS
 
 type Site struct {
 	Store  *markdown.PostStore
@@ -24,7 +32,18 @@ func main() {
 
 	logger := log.New(os.Stdout, "", log.Ldate|log.Ltime|log.Lshortfile)
 
-	store := markdown.NewPostStore("BlogMarkdowns", logger)
+	var postsFS fs.FS
+	if _, err := os.Stat("BlogMarkdowns"); err == nil && os.Getenv("VERCEL") == "" {
+		postsFS = os.DirFS("BlogMarkdowns")
+	} else {
+		sub, err := fs.Sub(embeddedBlogFS, "BlogMarkdowns")
+		if err != nil {
+			logger.Fatal("Failed to load embedded BlogMarkdowns: ", err)
+		}
+		postsFS = sub
+	}
+
+	store := markdown.NewPostStore(postsFS, logger)
 
 	site := &Site{
 		Store:  store,
@@ -40,8 +59,17 @@ func main() {
 
 	search := functions.NewSearchHandler(site.Store, site.Logger)
 
-	staticDir := "./web/static"
-	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir(staticDir))))
+	var staticHTTPFS http.FileSystem
+	if _, err := os.Stat("web/static"); err == nil && os.Getenv("VERCEL") == "" {
+		staticHTTPFS = http.Dir("web/static")
+	} else {
+		sub, err := fs.Sub(embeddedStaticFS, "web/static")
+		if err != nil {
+			logger.Fatal("Failed to load embedded web/static: ", err)
+		}
+		staticHTTPFS = http.FS(sub)
+	}
+	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(staticHTTPFS)))
 
 	mux.HandleFunc("/{$}", home.ServeHTTP)
 	mux.HandleFunc("/blog", blog.ServeHTTP)
